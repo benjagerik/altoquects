@@ -18,6 +18,11 @@ service cloud.firestore {
       match /bloqueados/{otro} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+
+      // Publicaciones guardadas en favoritos (solo las ve su dueño).
+      match /favoritos/{pubId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     // Reportes: cualquiera con sesión puede enviar uno. Nadie los lee desde la app

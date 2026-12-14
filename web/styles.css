@@ -369,3 +369,22 @@ select.input { padding-right: 8px; }
 .bar .bar-half { flex: 1; width: auto; min-width: 0; }
 .bar .btn-outline.bar-btn { height: 56px; border-radius: 16px; font-size: 17px; background: var(--white); }
 .bar .btn-outline.bar-btn { border: 2px solid var(--navy); color: var(--navy); }
+
+/* Menú de abajo */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--white);
+  border-top: 1.5px solid var(--line); display: flex; justify-content: center;
+  padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left));
+}
+.tabs[hidden] { display: none; }
+.tabs a { position: relative; flex: 1; max-width: 96px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 12px; font-weight: 500; }
+.tabs a.on { color: var(--navy); font-weight: 800; }
+.tabs a.on svg { stroke: var(--orange); }
+.tabs .dot { position: absolute; top: 6px; right: calc(50% - 20px); width: 10px; height: 10px; border-radius: 50%; background: var(--orange); }
+.has-tabs .screen { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+/* Corazón de favoritos */
+.heart { position: absolute; right: 8px; top: 8px; z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 4px rgba(11,31,58,.25); }
+.svc { position: relative; }
+.svc .heart { right: 10px; top: 10px; width: 36px; height: 36px; box-shadow: none; background: var(--soft); }
+.gal-wrap .heart { right: 12px; top: 12px; }

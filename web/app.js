@@ -41,7 +41,7 @@
     var my = routeId;
     loading = true; loadError = "";
     render();
-    Promise.all([DB.activas(), Mod.cargar().catch(function () {})]).then(function (r) {
+    Promise.all([DB.activas(), Mod.cargar().catch(function () {}), Fav.cargar().catch(function () {})]).then(function (r) {
       var l = r[0];
       if (my !== routeId) return;
       listaCache = l; loading = false; render();
@@ -117,7 +117,7 @@
 
   function accountLinks() {
     if (!Auth.current()) return '<a class="link-small" href="#/ingresar">Ingresar</a>';
-    return '<div class="links-row"><a class="link-small" href="#/mensajes">Mensajes<i class="dot" id="msg-dot" hidden></i></a><a class="link-small" href="#/mis-publicaciones">Mis publicaciones</a><a class="link-small" href="#/perfil">Mi perfil</a></div>';
+    return "";
   }
   // Devuelve true si puede seguir. Si no, manda a ingresar o a completar el perfil.
   function gate(target) {
@@ -178,8 +178,29 @@
     }
     $("results").innerHTML = list.length ? list.map(cardProducto).join("") : "";
   }
+  function heart(id) {
+    var on = Fav.hay(String(id));
+    return '<button type="button" class="heart' + (on ? " on" : "") + '" data-fav="' + esc(id) + '" aria-pressed="' + on + '" aria-label="Guardar en favoritos">' +
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="' + (on ? "#FF5A1F" : "none") + '" stroke="' + (on ? "#FF5A1F" : "#0B1F3A") + '" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.7 7.8 3.6 5 6.6 5c2 0 3.5 1.2 4.4 2.6h2C13.900 6.200 15.400 5 17.400 5c3 0 4.900 2.800 3.800 6.100C19.500 15.900 12 20.500 12 20.500z"/></svg></button>';
+  }
+  function pintarCorazon(btn, on) {
+    btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on);
+    var s = btn.querySelector("svg"); s.setAttribute("fill", on ? "#FF5A1F" : "none"); s.setAttribute("stroke", on ? "#FF5A1F" : "#0B1F3A");
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".heart");
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    if (!gate(location.hash)) return;
+    var id = b.getAttribute("data-fav");
+    Fav.alternar(id).then(function (on) {
+      Array.prototype.forEach.call(document.querySelectorAll('.heart[data-fav="' + id + '"]'), function (x) { pintarCorazon(x, on); });
+      if (!on && location.hash === "#/favoritos") { var c = b.closest("[data-ver]"); if (c) c.remove(); }
+    }).catch(function (err) { toast(Auth.errorMessage(err) || "No pudimos guardar el favorito."); });
+  }, true);
+
   function cardProducto(p) {
-      return '<article class="card" role="link" tabindex="0" data-ver="' + esc(p.id) + '" aria-label="' + esc(p.titulo) + '"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + "</div>" +
+      return '<article class="card" role="link" tabindex="0" data-ver="' + esc(p.id) + '" aria-label="' + esc(p.titulo) + '"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + heart(p.id) + "</div>" +
         '<div class="price">' + ars(p.precio) + '</div><div class="title">' + esc(p.titulo) + "</div>" +
         '<div class="meta">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + "</span></div></article>";
   }
@@ -199,13 +220,14 @@
       $("results").innerHTML = msg + (!loading && !loadError && !todos.length ? '<a class="btn-outline" href="#/publicar">Publicar gratis</a>' : "");
       return;
     }
-    $("results").innerHTML = list.length ? list.map(function (s) {
-      return '<article class="svc" role="link" tabindex="0" data-ver="' + esc(s.id) + '" aria-label="' + esc(s.rubro + " " + s.nombre) + '"><div class="svc-head"><div class="svc-photo">' + photoInner(s, 30) + "</div>" +
+    $("results").innerHTML = list.map(cardServicio).join("");
+  }
+  function cardServicio(s) {
+      return '<article class="svc" role="link" tabindex="0" data-ver="' + esc(s.id) + '" aria-label="' + esc(s.rubro + " " + s.nombre) + '">' + heart(s.id) + '<div class="svc-head"><div class="svc-photo">' + photoInner(s, 30) + "</div>" +
         '<div class="svc-info"><h2>' + esc(s.rubro) + "</h2><p>" + esc(s.nombre) + "</p>" +
         '<div class="meta">' + I.pin + "<span>" + esc(s.zonas.join(", ")) + "</span></div>" + (s.fundador ? BADGE : "") + "</div></div>" +
         '<div class="svc-foot"><span class="avail' + (s.hoy ? "" : " later") + '"><i></i>' + esc(s.disponible) + '</span><span class="rate">' + esc(s.tarifa) + "</span></div>" +
         '<span class="btn-navy btn-fake">Pedir presupuesto</span></article>';
-    }).join("") : "";
   }
 
   // ---------- publicar: paso 1, elegir ----------
@@ -454,7 +476,7 @@
       ? fila("Estado", p.estado) + fila("Categoría", p.categoria) + fila("Zona", p.zona) + fila("Retiro o entrega", (p.entrega || []).join(", "))
       : fila("Rubro", p.rubro) + fila("Zonas", (p.zonas || []).join(", ")) + fila("Disponibilidad", p.disponible) + fila("Tarifa", p.tarifa);
     return '<main class="screen detail">' + top(esProd ? "Producto" : "Servicio", esProd ? "#/productos" : "#/servicios") +
-      '<div class="gal-wrap">' + galeria + "</div>" +
+      '<div class="gal-wrap">' + galeria + heart(p.id) + "</div>" +
       '<div class="d-head"><h2 class="d-title">' + esc(esProd ? p.titulo : p.rubro) + "</h2>" +
       '<div class="d-sub">' + esc(esProd ? [p.estado, p.categoria].filter(Boolean).join(" · ") : (p.disponible || "")) + "</div>" +
       '<div class="d-price">' + esc(esProd ? ars(p.precio) : (p.tarifa || "")) + "</div></div>" +
@@ -496,7 +518,10 @@
           '<p class="empty">No encontramos esta publicación. Puede que ya no esté.</p><a class="btn-outline" href="#/productos">Ver productos</a></main>';
         return;
       }
-      app.innerHTML = verHtml(p); bindVer(p);
+      Fav.cargar().catch(function () {}).then(function () {
+        if (my !== routeId) return;
+        app.innerHTML = verHtml(p); bindVer(p);
+      });
     }
     var p = buscarLocal(id);
     if (p) return pintar(p);
@@ -653,6 +678,61 @@
         });
       });
     }
+  }
+
+  // ---------- favoritos ----------
+  function viewFavoritos() {
+    var my = routeId;
+    app.innerHTML = '<main class="screen list">' + top("Favoritos", "#/") + loader() + "</main>";
+    Promise.all([Fav.cargar(), Mod.cargar().catch(function () {})]).then(function () {
+      var ids = Fav.ids().slice(0, 40);
+      return Promise.all(ids.map(function (id) { return buscarLocal(id) || DB.obtener(id).catch(function () { return null; }); }));
+    }).then(function (pubs) {
+      if (my !== routeId) return;
+      pubs = pubs.filter(function (p) { return p && (!p.estadoPub || p.estadoPub === "activa") && !Mod.hay(p.uid); });
+      var prods = pubs.filter(function (p) { return p.tipo === "producto"; }), servs = pubs.filter(function (p) { return p.tipo === "servicio"; });
+      var h = '<main class="screen list">' + top("Favoritos", "#/");
+      if (!pubs.length) h += '<p class="empty">Todavía no guardaste nada. Tocá el corazón de una publicación para encontrarla acá.</p><a class="btn-outline" href="#/productos">Ver productos</a>';
+      if (prods.length) h += '<div class="grid">' + prods.map(cardProducto).join("") + "</div>";
+      if (servs.length) h += '<div class="stack">' + servs.map(cardServicio).join("") + "</div>";
+      app.innerHTML = h + "</main>";
+      function abrir(e) { var c = e.target.closest("[data-ver]"); if (c) location.hash = "#/ver/" + encodeURIComponent(c.getAttribute("data-ver")); }
+      app.querySelector("main").addEventListener("click", abrir);
+      app.querySelector("main").addEventListener("keydown", function (e) { if (e.key === "Enter") abrir(e); });
+    }).catch(function (e) {
+      if (my === routeId) app.innerHTML = '<main class="screen list">' + top("Favoritos", "#/") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargar tus favoritos.") + "</p></main>";
+    });
+  }
+
+  // ---------- menú de abajo ----------
+  var TAB_ICON = {
+    inicio: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    fav: '<path d="M12 20.500s-7.500-4.600-9.200-9.400C1.700 7.800 3.600 5 6.600 5c2 0 3.500 1.200 4.400 2.600h2C13.900 6.200 15.400 5 17.400 5c3 0 4.900 2.800 3.800 6.100C19.500 15.900 12 20.500 12 20.500z"/>',
+    mas: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    msg: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 6 8-6"/>',
+    tu: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.400 3.600-7 8-7s8 2.600 8 7"/>'
+  };
+  var TABS = [
+    ["inicio", "Inicio", "#/", ["", "productos", "servicios"]],
+    ["fav", "Favoritos", "#/favoritos", ["favoritos"]],
+    ["mas", "Publicar", "#/publicar", ["publicar"]],
+    ["msg", "Mensajes", "#/mensajes", ["mensajes"]],
+    ["tu", "Perfil", "#/perfil", ["perfil", "mis-publicaciones", "bloqueados"]]
+  ];
+  var CON_MENU = ["", "productos", "servicios", "favoritos", "mensajes", "perfil", "mis-publicaciones", "publicar"];
+  function menuAbajo(r, sub) {
+    var nav = $("tabs");
+    var ver = CON_MENU.indexOf(r) > -1 && !(r === "publicar" && sub);
+    nav.hidden = !ver;
+    document.body.classList.toggle("has-tabs", ver);
+    if (!ver) return;
+    nav.innerHTML = TABS.map(function (t) {
+      var on = t[3].indexOf(r) > -1;
+      return '<a href="' + t[2] + '"' + (on ? ' class="on" aria-current="page"' : "") + '><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + TAB_ICON[t[0]] + "</svg><span>" + t[1] + "</span>" +
+        (t[0] === "msg" ? '<i class="dot" id="tab-dot" hidden></i>' : "") + "</a>";
+    }).join("");
+    var u = Auth.current();
+    if (u) Chat.sinLeer(u.id).then(function (n) { var d = $("tab-dot"); if (d) d.hidden = !n; }).catch(function () {});
   }
 
   // ---------- reportar y bloquear ----------
@@ -901,7 +981,7 @@
       field("p-zona", "Tu barrio o zona", select("p-zona", "Elegí tu zona", D.zonas, p.zona, "input")) +
       fieldGroup("tipo", "Soy", chipsRadio("tipo", TIPOS, p.tipo || "vecino")) +
       '<button class="btn-pub" type="submit">' + (esNuevo ? "Guardar y seguir" : "Guardar") + "</button></form>" +
-      (esNuevo ? "" : '<a class="link-small" href="#/bloqueados">Personas bloqueadas</a><button class="btn-text" id="salir" type="button">Cerrar sesión</button>') +
+      (esNuevo ? "" : '<a class="link-small" href="#/mis-publicaciones">Mis publicaciones</a><a class="link-small" href="#/bloqueados">Personas bloqueadas</a><button class="btn-text" id="salir" type="button">Cerrar sesión</button>') +
       "</main>";
   }
   function bindPerfil(esNuevo) {
@@ -972,7 +1052,7 @@
     }
     $("recientes").addEventListener("click", inicioClick);
     $("recientes").addEventListener("keydown", function (e) { if (e.key === "Enter") inicioClick(e); });
-    Promise.all([DB.activas(), Mod.cargar().catch(function () {})]).then(function (r) { if (my !== routeId) return; listaCache = r[0]; pintarRecientes(); }).catch(function () {});
+    Promise.all([DB.activas(), Mod.cargar().catch(function () {}), Fav.cargar().catch(function () {})]).then(function (r) { if (my !== routeId) return; listaCache = r[0]; pintarRecientes(); }).catch(function () {});
     pintarRecientes();
     $("home-search").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -999,6 +1079,9 @@
       app.innerHTML = viewServicios(); bindList(renderServicios); cargarLista(renderServicios);
     } else if (r === "ver" && sub) {
       viewVer(decodeURIComponent(sub));
+    } else if (r === "favoritos") {
+      if (!gate("#/favoritos")) return;
+      viewFavoritos();
     } else if (r === "reportar" && sub) {
       if (!gate("#/reportar/" + sub + (parts[2] ? "/" + parts[2] : ""))) return;
       viewReportar(decodeURIComponent(sub), parts[2] ? decodeURIComponent(parts[2]) : "");
@@ -1042,6 +1125,7 @@
       app.innerHTML = viewHome(); bindHome(); avisoMensajes();
     }
     window.scrollTo(0, 0);
+    menuAbajo(r, sub);
     document.title = "Al Toque Corrientes";
   }
 
