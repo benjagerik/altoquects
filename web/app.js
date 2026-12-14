@@ -138,7 +138,7 @@
       '<section class="hero" aria-label="Novedades"><div class="car" id="car">' +
         slide("a", "Comprá y vendé en Corrientes, al toque.", "Publicar gratis", "#/publicar", '<img src="assets/banner-compra-venta.jpg" alt="" loading="eager">') +
         slide("b", "¿Necesitás un electricista, un plomero o un flete?", "Ver servicios", "#/servicios", '<img src="assets/banner-servicios.jpg" alt="" loading="eager">') +
-        slide("c", "Sumate entre los primeros y llevate la insignia de Fundador.", "Quiero ser Fundador", "#/publicar", '<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="62,6 22,56 46,56 38,94 80,40 55,40" fill="#FF5A1F"/></svg>') +
+        slide("c", "Sumate entre los primeros y llevate la insignia de Fundador.", "Quiero ser Fundador", "#/publicar", '<img src="assets/banner-fundador.jpg" alt="" loading="eager">') +
       '</div><div class="dots" id="dots"><i class="on"></i><i></i><i></i></div></section>' +
       '<nav class="choices-row" aria-label="Secciones">' +
       '<a class="choice-s choice-prod" href="#/productos">' + I.bag + "<strong>Productos</strong></a>" +

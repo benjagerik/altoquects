@@ -318,7 +318,6 @@ select.input { padding-right: 8px; }
 .s-a .slide-art { background: var(--orange); } .s-a .slide-txt { background: #FFE6DB; color: var(--navy); } .s-a .slide-btn { background: var(--navy); color: var(--white); }
 .s-b .slide-art { background: var(--navy); } .s-b .slide-txt { background: var(--soft); color: var(--navy); } .s-b .slide-btn { background: var(--orange); color: var(--navy); }
 .s-c .slide-art { background: var(--soft); } .s-c .slide-txt { background: var(--navy); color: var(--white); } .s-c .slide-btn { background: var(--orange); color: var(--navy); }
-.s-c .slide-art { background: var(--navy); }
 .s-c .slide-txt { background: #0F2A4D; }
 .dots { display: flex; gap: 7px; justify-content: center; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background .2s, width .2s; }
@@ -331,5 +330,5 @@ select.input { padding-right: 8px; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .sec-head h2 { margin: 0; font-size: 20px; font-weight: 800; }
 .sec-head a { font-size: 15px; font-weight: 700; color: var(--navy); }
-.s-a .slide-art, .s-b .slide-art { padding: 0; background: var(--soft); }
-.s-a .slide-art img, .s-b .slide-art img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
+.s-a .slide-art, .s-b .slide-art, .s-c .slide-art { padding: 0; background: var(--soft); }
+.s-a .slide-art img, .s-b .slide-art img, .s-c .slide-art img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
