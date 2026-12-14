@@ -341,3 +341,31 @@ select.input { padding-right: 8px; }
 .btn-small { flex: none; height: 40px; padding: 0 14px; border: 1.5px solid var(--navy); border-radius: 12px; background: var(--white); font-size: 14px; font-weight: 800; cursor: pointer; }
 .composer input:disabled { background: var(--soft); }
 .composer .send:disabled { opacity: .5; cursor: default; }
+
+/* Detalle estilo vidriera */
+.d-head { display: flex; flex-direction: column; gap: 2px; }
+.d-head .d-title { font-size: 22px; font-weight: 800; }
+.d-sub { font-size: 16px; color: var(--muted); }
+.d-head .d-price { margin-top: 4px; font-size: 28px; font-weight: 800; }
+.seller-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1.5px solid var(--line); border-radius: 20px; }
+.seller-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.seller-info strong { font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.seller-zona { font-size: 14px; color: var(--muted); }
+.chat-mini { flex: none; height: 40px; padding: 0 20px; border: 2px solid var(--navy); border-radius: 999px; background: var(--white); color: var(--navy); font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag { padding: 8px 14px; border-radius: 999px; background: var(--soft); font-size: 14px; font-weight: 500; }
+.info-card { border: 1.5px solid var(--line); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.info-card h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.info-card hr { width: 100%; border: 0; border-top: 1.5px solid var(--line); margin: 4px 0; }
+.info-card .d-desc { margin: 0; }
+.spec { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; padding: 6px 0; border-top: 1px solid var(--soft); }
+.spec:first-of-type { border-top: 0; }
+.spec span { color: var(--muted); flex: none; }
+.spec strong { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.info-foot { margin-top: 4px; padding-top: 12px; border-top: 1.5px solid var(--line); font-size: 13px; color: var(--muted); }
+.links-share { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.links-share .share + .share { margin-top: 0; }
+.bar { gap: 10px; }
+.bar .bar-half { flex: 1; width: auto; min-width: 0; }
+.bar .btn-outline.bar-btn { height: 56px; border-radius: 16px; font-size: 17px; background: var(--white); }
+.bar .btn-outline.bar-btn { border: 2px solid var(--navy); color: var(--navy); }

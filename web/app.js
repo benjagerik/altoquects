@@ -419,6 +419,21 @@
     var todas = listaCache.concat(DB.real() ? [] : D.productos.concat(D.servicios));
     return todas.filter(function (p) { return String(p.id) === id; })[0] || null;
   }
+  function hace(t) {
+    if (!t) return "";
+    var m = Math.floor((Date.now() - t) / 60000);
+    if (m < 1) return "Publicado recién";
+    if (m < 60) return "Publicado hace " + m + (m === 1 ? " minuto" : " minutos");
+    var h = Math.floor(m / 60);
+    if (h < 24) return "Publicado hace " + h + (h === 1 ? " hora" : " horas");
+    var d = Math.floor(h / 24);
+    if (d < 30) return "Publicado hace " + d + (d === 1 ? " día" : " días");
+    var mes = Math.floor(d / 30);
+    return "Publicado hace " + mes + (mes === 1 ? " mes" : " meses");
+  }
+  function fila(k, v) { return v ? '<div class="spec"><span>' + esc(k) + "</span><strong>" + esc(v) + "</strong></div>" : ""; }
+  function chip(t) { return t ? '<span class="tag">' + esc(t) + "</span>" : ""; }
+
   function verHtml(p) {
     var esProd = p.tipo === "producto";
     var u = Auth.current();
@@ -429,37 +444,48 @@
         (fotos.length > 1 ? '<div class="gal-count" id="gal-count">1 / ' + fotos.length + "</div>" : "")
       : '<div class="gal-empty">' + I.img(56) + "</div>";
     var cerrada = p.estadoPub && p.estadoPub !== "activa";
-    var vend = p.vendedor || p.nombre || "Vecino/a de Corrientes";
+    var vend = (esProd ? p.vendedor : p.nombre) || p.vendedor || p.nombre || "Vecino/a de Corrientes";
+    var puedeContactar = !suya && !cerrada;
     var accion = suya ? '<a class="btn-pub bar-btn" href="#/mis-publicaciones">Es tu publicación · Administrar</a>'
       : cerrada ? '<span class="btn-pub bar-btn off">' + (p.estadoPub === "vendida" ? "Ya no está disponible" : "Publicación pausada") + "</span>"
-      : '<button class="btn-pub bar-btn" id="contactar" type="button">' + (esProd ? "Consultar" : "Pedir presupuesto") + "</button>";
+      : (esProd ? '<button class="btn-outline bar-btn bar-half" id="ofertar" type="button">Hacer oferta</button>' : "") +
+        '<button class="btn-pub bar-btn' + (esProd ? " bar-half" : "") + '" id="contactar" type="button">' + (esProd ? "Consultar" : "Pedir presupuesto") + "</button>";
+    var specs = esProd
+      ? fila("Estado", p.estado) + fila("Categoría", p.categoria) + fila("Zona", p.zona) + fila("Retiro o entrega", (p.entrega || []).join(", "))
+      : fila("Rubro", p.rubro) + fila("Zonas", (p.zonas || []).join(", ")) + fila("Disponibilidad", p.disponible) + fila("Tarifa", p.tarifa);
     return '<main class="screen detail">' + top(esProd ? "Producto" : "Servicio", esProd ? "#/productos" : "#/servicios") +
       '<div class="gal-wrap">' + galeria + "</div>" +
-      (esProd
-        ? '<div class="d-price">' + ars(p.precio) + '</div><h2 class="d-title">' + esc(p.titulo) + "</h2>" +
-          '<div class="meta big">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + " · " + esc(p.categoria) + "</span></div>" +
-          (p.entrega && p.entrega.length ? '<div class="meta big"><span>' + esc(p.entrega.join(" · ")) + "</span></div>" : "")
-        : '<h2 class="d-title">' + esc(p.rubro) + "</h2>" +
-          '<div class="meta big">' + I.pin + "<span>" + esc(p.zonas.join(", ")) + "</span></div>" +
-          '<div class="svc-foot"><span class="avail' + (p.hoy ? "" : " later") + '"><i></i>' + esc(p.disponible) + '</span><span class="rate">' + esc(p.tarifa) + "</span></div>") +
-      (p.descripcion ? '<p class="d-desc">' + esc(p.descripcion) + "</p>" : "") +
-      '<div class="seller"><div class="avatar">' + esc(vend.charAt(0).toUpperCase()) + "</div>" +
-      '<div><strong>' + esc(esProd ? vend : p.nombre || vend) + "</strong>" + (p.fundador ? BADGE : "") + "</div></div>" +
+      '<div class="d-head"><h2 class="d-title">' + esc(esProd ? p.titulo : p.rubro) + "</h2>" +
+      '<div class="d-sub">' + esc(esProd ? [p.estado, p.categoria].filter(Boolean).join(" · ") : (p.disponible || "")) + "</div>" +
+      '<div class="d-price">' + esc(esProd ? ars(p.precio) : (p.tarifa || "")) + "</div></div>" +
+      '<div class="seller-card"><div class="avatar">' + esc(vend.charAt(0).toUpperCase()) + "</div>" +
+      '<div class="seller-info"><strong>' + esc(vend) + "</strong>" + (p.fundador ? BADGE : '<span class="seller-zona">' + esc(esProd ? p.zona : (p.zonas || [])[0] || "") + "</span>") + "</div>" +
+      (puedeContactar ? '<button class="chat-mini" id="contactar2" type="button">Chat</button>' : "") + "</div>" +
+      '<div class="tags">' + (esProd ? chip(p.zona) + chip(p.categoria) + chip(p.estado) : (p.zonas || []).map(chip).join("")) + "</div>" +
+      '<section class="info-card">' +
+      (p.descripcion ? "<h3>Descripción</h3><p class=\"d-desc\">" + esc(p.descripcion) + "</p><hr>" : "") +
+      "<h3>Características</h3>" + specs +
+      '<div class="info-foot">' + esc(hace(p.creada)) + "</div></section>" +
+      '<div class="links-share">' +
       (suya ? "" : '<a class="share" href="#/reportar/' + encodeURIComponent(p.id) + '">Reportar esta publicación</a>') +
-      '<a class="share" href="https://wa.me/?text=' + encodeURIComponent((esProd ? p.titulo : p.rubro + " en Corrientes") + " en Al Toque Corrientes: " + location.origin + location.pathname + "#/ver/" + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener">Compartir por WhatsApp</a>' +
+      '<a class="share" href="https://wa.me/?text=' + encodeURIComponent((esProd ? p.titulo : p.rubro + " en Corrientes") + " en Al Toque Corrientes: " + location.origin + location.pathname + "#/ver/" + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener">Compartir por WhatsApp</a></div>' +
       '<div class="bar">' + accion + "</div></main>";
   }
+  var chatPrefill = "";
   function bindVer(p) {
     var g = $("gal"), c = $("gal-count");
     if (g && c) g.addEventListener("scroll", function () {
       var n = Math.round(g.scrollLeft / g.clientWidth) + 1;
       c.textContent = n + " / " + g.children.length;
     });
-    var b = $("contactar");
-    if (b) b.addEventListener("click", function () {
+    function ir(prefill) {
       if (!gate(location.hash)) return;
+      chatPrefill = prefill || "";
       location.hash = "#/chat/" + encodeURIComponent(Chat.idDe(p.id, Auth.current().id));
-    });
+    }
+    ["contactar", "contactar2"].forEach(function (id) { var b = $(id); if (b) b.addEventListener("click", function () { ir(""); }); });
+    var o = $("ofertar");
+    if (o) o.addEventListener("click", function () { ir("Hola, te ofrezco $ "); });
   }
   function viewVer(id) {
     var my = routeId;
@@ -587,6 +613,10 @@
         texto.value = esProd ? "¿Sigue disponible?" : "Hola, ¿podés pasarme un presupuesto?";
         box.innerHTML = '<p class="chat-hint">Mandá el mensaje para empezar la conversación con ' + esc(o.nombre || "el vendedor") + ".</p>";
         texto.focus(); texto.select();
+      }
+      if (chatPrefill) {
+        texto.value = chatPrefill; chatPrefill = "";
+        texto.focus(); texto.setSelectionRange(texto.value.length, texto.value.length);
       }
       function pintar(lista) {
         if (my !== routeId || !$("msgs")) return;
