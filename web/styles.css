@@ -310,7 +310,7 @@ select.input { padding-right: 8px; }
 .car { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 22px; scrollbar-width: none; }
 .car::-webkit-scrollbar { display: none; }
 .slide { flex: none; width: 100%; scroll-snap-align: center; display: flex; flex-direction: column; }
-.slide-art { height: 150px; display: flex; align-items: center; justify-content: center; }
+.slide-art { height: 180px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .slide-art svg { width: 84px; height: 84px; }
 .slide-txt { flex: 1; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 14px; justify-content: space-between; min-height: 150px; }
 .slide-txt h2 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
@@ -331,3 +331,5 @@ select.input { padding-right: 8px; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .sec-head h2 { margin: 0; font-size: 20px; font-weight: 800; }
 .sec-head a { font-size: 15px; font-weight: 700; color: var(--navy); }
+.s-a .slide-art { padding: 0; background: var(--soft); }
+.s-a .slide-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; display: block; }
