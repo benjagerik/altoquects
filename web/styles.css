@@ -254,3 +254,31 @@ select.input { padding-right: 8px; }
 }
 .bar .bar-btn { width: 100%; max-width: 480px; display: flex; align-items: center; justify-content: center; text-decoration: none; border: 0; cursor: pointer; }
 .bar .bar-btn.off { background: var(--soft); color: var(--muted); cursor: default; }
+
+/* Mensajes */
+.links-row .dot, .conv-meta .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); margin-left: 5px; vertical-align: middle; }
+.dot[hidden] { display: none; }
+.conv { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1.5px solid var(--line); text-decoration: none; color: inherit; }
+.conv-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.conv-info strong { font-size: 16px; font-weight: 800; }
+.conv-pub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-last { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv.new .conv-last { font-weight: 800; }
+.conv-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 12px; color: var(--muted); }
+.chat { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
+.pubstrip { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--soft); color: var(--navy); text-decoration: none; font-size: 14px; }
+.pubstrip strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pubstrip span { flex: none; font-weight: 800; }
+.msgs { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.chat-hint { margin: auto 0; text-align: center; color: var(--muted); font-size: 15px; }
+.bubble { max-width: 82%; padding: 9px 13px; border-radius: 18px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.bubble span { font-size: 16px; line-height: 1.35; white-space: pre-wrap; }
+.bubble time { align-self: flex-end; font-size: 11px; opacity: .65; }
+.bubble.mine { align-self: flex-end; background: var(--navy); color: var(--white); border-bottom-right-radius: 6px; }
+.bubble.theirs { align-self: flex-start; background: var(--soft); border-bottom-left-radius: 6px; }
+.composer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--white); border-top: 1.5px solid var(--line);
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; justify-content: center;
+}
+.composer input { flex: 1; max-width: 400px; height: 48px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 999px; font-size: 16px; font-family: inherit; }
+.composer .send { height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--orange); color: var(--navy); font-size: 16px; font-weight: 800; cursor: pointer; }

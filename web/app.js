@@ -106,7 +106,7 @@
 
   function accountLinks() {
     if (!Auth.current()) return '<a class="link-small" href="#/ingresar">Ingresar</a>';
-    return '<div class="links-row"><a class="link-small" href="#/mis-publicaciones">Mis publicaciones</a><a class="link-small" href="#/perfil">Mi perfil</a></div>';
+    return '<div class="links-row"><a class="link-small" href="#/mensajes">Mensajes<i class="dot" id="msg-dot" hidden></i></a><a class="link-small" href="#/mis-publicaciones">Mis publicaciones</a><a class="link-small" href="#/perfil">Mi perfil</a></div>';
   }
   // Devuelve true si puede seguir. Si no, manda a ingresar o a completar el perfil.
   function gate(target) {
@@ -423,7 +423,7 @@
       '<a class="share" href="https://wa.me/?text=' + encodeURIComponent((esProd ? p.titulo : p.rubro + " en Corrientes") + " en Al Toque Corrientes: " + location.origin + location.pathname + "#/ver/" + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener">Compartir por WhatsApp</a>' +
       '<div class="bar">' + accion + "</div></main>";
   }
-  function bindVer() {
+  function bindVer(p) {
     var g = $("gal"), c = $("gal-count");
     if (g && c) g.addEventListener("scroll", function () {
       var n = Math.round(g.scrollLeft / g.clientWidth) + 1;
@@ -432,7 +432,7 @@
     var b = $("contactar");
     if (b) b.addEventListener("click", function () {
       if (!gate(location.hash)) return;
-      toast("El chat llega en el próximo paso.");
+      location.hash = "#/chat/" + encodeURIComponent(Chat.idDe(p.id, Auth.current().id));
     });
   }
   function viewVer(id) {
@@ -444,7 +444,7 @@
           '<p class="empty">No encontramos esta publicación. Puede que ya no esté.</p><a class="btn-outline" href="#/productos">Ver productos</a></main>';
         return;
       }
-      app.innerHTML = verHtml(p); bindVer();
+      app.innerHTML = verHtml(p); bindVer(p);
     }
     var p = buscarLocal(id);
     if (p) return pintar(p);
@@ -453,6 +453,127 @@
       if (my !== routeId) return;
       app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargarla.") + "</p></main>";
     });
+  }
+
+  // ---------- mensajes ----------
+  var unsubChat = null;
+  function avisoMensajes() {
+    var u = Auth.current(), dot = $("msg-dot");
+    if (!u || !dot) return;
+    Chat.sinLeer(u.id).then(function (n) { var d = $("msg-dot"); if (d) d.hidden = !n; }).catch(function () {});
+  }
+  function hora(t) {
+    var d = new Date(t), hoy = new Date();
+    var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    return d.toDateString() === hoy.toDateString() ? hm : d.getDate() + "/" + (d.getMonth() + 1) + " " + hm;
+  }
+  function otroDe(c, yo) {
+    return yo === c.compradorUid ? { uid: c.vendedorUid, nombre: c.vendedorNombre } : { uid: c.compradorUid, nombre: c.compradorNombre };
+  }
+
+  function cargarMensajes() {
+    var my = routeId, u = Auth.current();
+    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/") + '<p class="empty">Cargando…</p></main>';
+    Chat.misChats(u.id).then(function (lista) {
+      if (my !== routeId) return;
+      var h = '<main class="screen list">' + top("Mensajes", "#/");
+      if (!lista.length) {
+        h += '<p class="empty">Todavía no tenés conversaciones. Cuando consultes por una publicación o alguien te escriba, va a aparecer acá.</p>' +
+          '<a class="btn-outline" href="#/productos">Ver productos</a>';
+      } else {
+        h += '<div class="stack">' + lista.map(function (c) {
+          var o = otroDe(c, u.id), nuevo = c.noLeidoPor === u.id;
+          return '<a class="conv' + (nuevo ? " new" : "") + '" href="#/chat/' + encodeURIComponent(c.id) + '">' +
+            '<div class="avatar">' + esc((o.nombre || "?").charAt(0).toUpperCase()) + "</div>" +
+            '<div class="conv-info"><strong>' + esc(o.nombre || "Vecino/a") + "</strong>" +
+            '<span class="conv-pub">' + esc(c.pubTitulo || "") + "</span>" +
+            '<span class="conv-last">' + (c.ultimoDe === u.id ? "Vos: " : "") + esc(c.ultimoMensaje || "") + "</span></div>" +
+            '<div class="conv-meta"><span>' + (c.ultimoAt ? hora(c.ultimoAt) : "") + "</span>" + (nuevo ? '<i class="dot"></i>' : "") + "</div></a>";
+        }).join("") + "</div>";
+      }
+      app.innerHTML = h + "</main>";
+    }).catch(function (e) {
+      if (my !== routeId) return;
+      app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargar tus mensajes.") + "</p></main>";
+    });
+  }
+
+  function viewChat(id) {
+    var my = routeId, u = Auth.current();
+    var corte = id.indexOf("_");
+    var pubId = id.slice(0, corte), compradorUid = id.slice(corte + 1);
+    function error(msg) {
+      app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + '<p class="empty">' + esc(msg) + "</p></main>";
+    }
+    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + '<p class="empty">Cargando…</p></main>';
+    Chat.obtener(id).then(function (chat) {
+      if (my !== routeId) return;
+      if (chat) return chat;
+      // Todavía no existe: solo puede abrirlo quien consulta, a partir de la publicación.
+      if (u.id !== compradorUid) return null;
+      return DB.obtener(pubId).then(function (p) {
+        if (!p || !p.uid || p.uid === u.id) return null;
+        var esProd = p.tipo === "producto";
+        return {
+          id: id, nuevo: true, pubId: p.id, pubTipo: p.tipo,
+          pubTitulo: esProd ? p.titulo : p.rubro, pubDetalle: esProd ? ars(p.precio) : p.tarifa,
+          compradorUid: u.id, compradorNombre: u.perfil.nombre,
+          vendedorUid: p.uid, vendedorNombre: (esProd ? p.vendedor : p.nombre) || p.vendedor || p.nombre || "Vecino/a"
+        };
+      });
+    }).then(function (chat) {
+      if (my !== routeId) return;
+      if (!chat || (chat.participantes && chat.participantes.indexOf(u.id) < 0)) return error("No encontramos esta conversación.");
+      pintarChat(chat);
+    }).catch(function (e) { if (my === routeId) error(Auth.errorMessage(e) || "No pudimos abrir el chat."); });
+
+    function pintarChat(chat) {
+      var o = otroDe(chat, u.id), esProd = chat.pubTipo === "producto";
+      app.innerHTML = '<main class="screen chat">' + top(esc(o.nombre || "Vecino/a"), chat.nuevo ? "#/ver/" + encodeURIComponent(chat.pubId) : "#/mensajes") +
+        '<a class="pubstrip" href="#/ver/' + encodeURIComponent(chat.pubId) + '"><strong>' + esc(chat.pubTitulo || "") + "</strong><span>" + esc(chat.pubDetalle || "") + "</span></a>" +
+        '<div class="msgs" id="msgs" aria-live="polite"></div>' +
+        '<form class="composer" id="composer"><input id="texto" type="text" maxlength="1000" autocomplete="off" aria-label="Mensaje" placeholder="Escribí un mensaje">' +
+        '<button class="send" type="submit">Enviar</button></form></main>';
+      var texto = $("texto"), box = $("msgs"), enviando = false, vistos = -1;
+      if (chat.nuevo) {
+        texto.value = esProd ? "¿Sigue disponible?" : "Hola, ¿podés pasarme un presupuesto?";
+        box.innerHTML = '<p class="chat-hint">Mandá el mensaje para empezar la conversación con ' + esc(o.nombre || "el vendedor") + ".</p>";
+        texto.focus(); texto.select();
+      }
+      function pintar(lista) {
+        if (my !== routeId || !$("msgs")) return;
+        if (!lista.length && chat.nuevo) return;
+        var pegado = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || vistos < 0;
+        box.innerHTML = lista.map(function (m) {
+          return '<div class="bubble ' + (m.de === u.id ? "mine" : "theirs") + '"><span>' + esc(m.texto) + "</span><time>" + hora(m.creado) + "</time></div>";
+        }).join("");
+        if (lista.length !== vistos) {
+          var ultimo = lista[lista.length - 1];
+          if (ultimo && ultimo.de !== u.id) Chat.marcarLeido(chat.id, u.id).catch(function () {});
+          vistos = lista.length;
+          window.scrollTo(0, document.body.scrollHeight);
+        }
+      }
+      function escuchar() {
+        if (unsubChat) return;
+        unsubChat = Chat.escuchar(chat.id, pintar, function (e) { toast(Auth.errorMessage(e) || "Se cortó la conexión del chat."); });
+      }
+      if (!chat.nuevo) escuchar();
+      $("composer").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var t = texto.value.trim();
+        if (!t || enviando) return;
+        enviando = true;
+        Chat.enviar(chat, t, u.id).then(function () {
+          texto.value = ""; enviando = false;
+          if (chat.nuevo) { chat.nuevo = false; escuchar(); }
+          texto.focus();
+        }).catch(function (err) {
+          enviando = false;
+          toast(Auth.errorMessage(err) || "No se pudo enviar. Intentá de nuevo.");
+        });
+      });
+    }
   }
 
   // ---------- publicado ----------
@@ -696,12 +817,20 @@
     var parts = (location.hash || "#/").replace(/^#\/?/, "").split("?")[0].split("/");
     var r = parts[0], sub = parts[1];
     routeId++;
+    if (unsubChat) { unsubChat(); unsubChat = null; }
     if (r === "productos") {
       app.innerHTML = viewProductos(); bindList(renderProductos); cargarLista(renderProductos);
     } else if (r === "servicios") {
       app.innerHTML = viewServicios(); bindList(renderServicios); cargarLista(renderServicios);
     } else if (r === "ver" && sub) {
       viewVer(decodeURIComponent(sub));
+    } else if (r === "mensajes") {
+      if (!gate("#/mensajes")) return;
+      cargarMensajes();
+    } else if (r === "chat" && sub) {
+      var cid = decodeURIComponent(sub);
+      if (!gate("#/chat/" + sub)) return;
+      viewChat(cid);
     } else if (r === "ingresar") {
       app.innerHTML = viewIngresar(); bindIngresar();
     } else if (r === "revisa-tu-email") {
@@ -729,7 +858,7 @@
     } else {
       pendingRoute = "#/";
       state = { q: "", cat: "", zona: "", rubro: "" };
-      app.innerHTML = viewHome(); bindHome();
+      app.innerHTML = viewHome(); bindHome(); avisoMensajes();
     }
     window.scrollTo(0, 0);
     document.title = "Al Toque Corrientes";

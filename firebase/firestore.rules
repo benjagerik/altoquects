@@ -29,6 +29,43 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // Chats entre dos personas, uno por publicación y por persona que consulta.
+    match /chats/{chatId} {
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.participantes);
+      allow list: if signedIn()
+        && request.auth.uid in resource.data.participantes;
+
+      allow create: if signedIn()
+        && request.resource.data.compradorUid == request.auth.uid
+        && request.resource.data.participantes.size() == 2
+        && request.resource.data.compradorUid in request.resource.data.participantes
+        && request.resource.data.vendedorUid in request.resource.data.participantes
+        && request.resource.data.vendedorUid != request.auth.uid
+        && chatId == request.resource.data.pubId + '_' + request.auth.uid
+        && get(/databases/$(database)/documents/publicaciones/$(request.resource.data.pubId)).data.uid
+           == request.resource.data.vendedorUid;
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participantes
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['ultimoMensaje', 'ultimoAt', 'ultimoDe', 'noLeidoPor']);
+
+      allow delete: if false;
+
+      match /mensajes/{mid} {
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantes;
+        allow create: if signedIn()
+          && request.resource.data.de == request.auth.uid
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() > 0
+          && request.resource.data.texto.size() <= 1000
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantes;
+        allow update, delete: if false;
+      }
+    }
+
     // Todo lo demás, cerrado.
     match /{document=**} {
       allow read, write: if false;
