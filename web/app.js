@@ -153,10 +153,9 @@
       return;
     }
     $("results").innerHTML = list.length ? list.map(function (p) {
-      return '<article class="card"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + "</div>" +
+      return '<article class="card" role="link" tabindex="0" data-ver="' + esc(p.id) + '" aria-label="' + esc(p.titulo) + '"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + "</div>" +
         '<div class="price">' + ars(p.precio) + '</div><div class="title">' + esc(p.titulo) + "</div>" +
-        '<div class="meta">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + "</span></div>" +
-        '<button class="btn" type="button" data-consultar="' + esc(p.id) + '">Consultar</button></article>';
+        '<div class="meta">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + "</span></div></article>";
     }).join("") : "";
   }
 
@@ -176,11 +175,11 @@
       return;
     }
     $("results").innerHTML = list.length ? list.map(function (s) {
-      return '<article class="svc"><div class="svc-head"><div class="svc-photo">' + photoInner(s, 30) + "</div>" +
+      return '<article class="svc" role="link" tabindex="0" data-ver="' + esc(s.id) + '" aria-label="' + esc(s.rubro + " " + s.nombre) + '"><div class="svc-head"><div class="svc-photo">' + photoInner(s, 30) + "</div>" +
         '<div class="svc-info"><h2>' + esc(s.rubro) + "</h2><p>" + esc(s.nombre) + "</p>" +
         '<div class="meta">' + I.pin + "<span>" + esc(s.zonas.join(", ")) + "</span></div>" + (s.fundador ? BADGE : "") + "</div></div>" +
         '<div class="svc-foot"><span class="avail' + (s.hoy ? "" : " later") + '"><i></i>' + esc(s.disponible) + '</span><span class="rate">' + esc(s.tarifa) + "</span></div>" +
-        '<button class="btn-navy" type="button" data-presupuesto="' + esc(s.id) + '">Pedir presupuesto</button></article>';
+        '<span class="btn-navy btn-fake">Pedir presupuesto</span></article>';
     }).join("") : "";
   }
 
@@ -346,7 +345,7 @@
       function radio(name) { var r = document.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ""; }
       function checks(name) { return Array.prototype.map.call(document.querySelectorAll('input[name="' + name + '"]:checked'), function (c) { return c.value; }); }
 
-      var pub = { id: "u" + Date.now(), tipo: tipo, estadoPub: "activa", fotos: draft.fotos.slice(), descripcion: val("descripcion"), creada: Date.now(), fundador: false, uid: Auth.current().id };
+      var pub = { id: "u" + Date.now(), tipo: tipo, estadoPub: "activa", fotos: draft.fotos.slice(), descripcion: val("descripcion"), creada: Date.now(), fundador: false, uid: Auth.current().id, vendedor: Auth.current().perfil.nombre };
 
       if (esProd) {
         if (!draft.fotos.length) bad("fotos", "Agregá al menos una foto."); else ok("fotos");
@@ -387,6 +386,72 @@
         toast(Auth.errorMessage(err) || "No pudimos publicar. Intentá de nuevo.");
         btn.disabled = false; btn.textContent = "Publicar";
       });
+    });
+  }
+
+  // ---------- detalle de una publicación ----------
+  function buscarLocal(id) {
+    var todas = listaCache.concat(DB.real() ? [] : D.productos.concat(D.servicios));
+    return todas.filter(function (p) { return String(p.id) === id; })[0] || null;
+  }
+  function verHtml(p) {
+    var esProd = p.tipo === "producto";
+    var u = Auth.current();
+    var suya = !!(u && p.uid && p.uid === u.id);
+    var fotos = p.fotos && p.fotos.length ? p.fotos : [];
+    var galeria = fotos.length
+      ? '<div class="gal" id="gal">' + fotos.map(function (f) { return '<img src="' + esc(f) + '" alt="">'; }).join("") + "</div>" +
+        (fotos.length > 1 ? '<div class="gal-count" id="gal-count">1 / ' + fotos.length + "</div>" : "")
+      : '<div class="gal-empty">' + I.img(56) + "</div>";
+    var cerrada = p.estadoPub && p.estadoPub !== "activa";
+    var vend = p.vendedor || p.nombre || "Vecino/a de Corrientes";
+    var accion = suya ? '<a class="btn-pub bar-btn" href="#/mis-publicaciones">Es tu publicación · Administrar</a>'
+      : cerrada ? '<span class="btn-pub bar-btn off">' + (p.estadoPub === "vendida" ? "Ya no está disponible" : "Publicación pausada") + "</span>"
+      : '<button class="btn-pub bar-btn" id="contactar" type="button">' + (esProd ? "Consultar" : "Pedir presupuesto") + "</button>";
+    return '<main class="screen detail">' + top(esProd ? "Producto" : "Servicio", esProd ? "#/productos" : "#/servicios") +
+      '<div class="gal-wrap">' + galeria + "</div>" +
+      (esProd
+        ? '<div class="d-price">' + ars(p.precio) + '</div><h2 class="d-title">' + esc(p.titulo) + "</h2>" +
+          '<div class="meta big">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + " · " + esc(p.categoria) + "</span></div>" +
+          (p.entrega && p.entrega.length ? '<div class="meta big"><span>' + esc(p.entrega.join(" · ")) + "</span></div>" : "")
+        : '<h2 class="d-title">' + esc(p.rubro) + "</h2>" +
+          '<div class="meta big">' + I.pin + "<span>" + esc(p.zonas.join(", ")) + "</span></div>" +
+          '<div class="svc-foot"><span class="avail' + (p.hoy ? "" : " later") + '"><i></i>' + esc(p.disponible) + '</span><span class="rate">' + esc(p.tarifa) + "</span></div>") +
+      (p.descripcion ? '<p class="d-desc">' + esc(p.descripcion) + "</p>" : "") +
+      '<div class="seller"><div class="avatar">' + esc(vend.charAt(0).toUpperCase()) + "</div>" +
+      '<div><strong>' + esc(esProd ? vend : p.nombre || vend) + "</strong>" + (p.fundador ? BADGE : "") + "</div></div>" +
+      '<a class="share" href="https://wa.me/?text=' + encodeURIComponent((esProd ? p.titulo : p.rubro + " en Corrientes") + " en Al Toque Corrientes: " + location.origin + location.pathname + "#/ver/" + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener">Compartir por WhatsApp</a>' +
+      '<div class="bar">' + accion + "</div></main>";
+  }
+  function bindVer() {
+    var g = $("gal"), c = $("gal-count");
+    if (g && c) g.addEventListener("scroll", function () {
+      var n = Math.round(g.scrollLeft / g.clientWidth) + 1;
+      c.textContent = n + " / " + g.children.length;
+    });
+    var b = $("contactar");
+    if (b) b.addEventListener("click", function () {
+      if (!gate(location.hash)) return;
+      toast("El chat llega en el próximo paso.");
+    });
+  }
+  function viewVer(id) {
+    var my = routeId;
+    function pintar(p) {
+      if (my !== routeId) return;
+      if (!p) {
+        app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") +
+          '<p class="empty">No encontramos esta publicación. Puede que ya no esté.</p><a class="btn-outline" href="#/productos">Ver productos</a></main>';
+        return;
+      }
+      app.innerHTML = verHtml(p); bindVer();
+    }
+    var p = buscarLocal(id);
+    if (p) return pintar(p);
+    app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + '<p class="empty">Cargando…</p></main>';
+    DB.obtener(id).then(pintar).catch(function (e) {
+      if (my !== routeId) return;
+      app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargarla.") + "</p></main>";
     });
   }
 
@@ -604,9 +669,12 @@
         render();
       });
     });
-    $("results").addEventListener("click", function (e) {
-      if (e.target.closest("button")) toast("El chat llega en el próximo paso.");
-    });
+    function abrir(e) {
+      var c = e.target.closest("[data-ver]");
+      if (c) location.hash = "#/ver/" + encodeURIComponent(c.getAttribute("data-ver"));
+    }
+    $("results").addEventListener("click", abrir);
+    $("results").addEventListener("keydown", function (e) { if (e.key === "Enter") abrir(e); });
   }
 
   function bindHome() {
@@ -632,6 +700,8 @@
       app.innerHTML = viewProductos(); bindList(renderProductos); cargarLista(renderProductos);
     } else if (r === "servicios") {
       app.innerHTML = viewServicios(); bindList(renderServicios); cargarLista(renderServicios);
+    } else if (r === "ver" && sub) {
+      viewVer(decodeURIComponent(sub));
     } else if (r === "ingresar") {
       app.innerHTML = viewIngresar(); bindIngresar();
     } else if (r === "revisa-tu-email") {

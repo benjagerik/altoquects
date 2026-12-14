@@ -33,6 +33,16 @@ window.DB = (function () {
       });
     },
 
+    // Una publicación por su id (aunque esté pausada o cerrada).
+    obtener: function (id) {
+      var x = fs();
+      if (!x) return Promise.resolve(local.filter(function (p) { return p.id === id; })[0] || null);
+      return x.F.getDoc(x.F.doc(x.db, "publicaciones", id)).then(function (d) {
+        if (!d.exists()) return null;
+        var o = d.data(); o.id = d.id; return o;
+      });
+    },
+
     // Todas las publicaciones de una persona (activas, pausadas y cerradas).
     mias: function (uid) {
       var x = fs();
