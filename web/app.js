@@ -132,18 +132,31 @@
   // ---------- inicio ----------
   function viewHome() {
     return '<main class="screen home">' +
-      '<header class="brand"><img src="assets/icono.svg" alt="" width="46" height="44">' +
-      '<div class="brand-name"><span>Al Toque</span><small>CORRIENTES</small></div></header>' +
-      "<h1>¿Qué necesitás hoy?</h1>" +
-      '<form class="search" id="home-search" role="search">' + I.search +
+      '<div class="home-top"><form class="search pill" id="home-search" role="search">' + I.search +
       '<input id="home-q" type="search" aria-label="Buscar" placeholder="Buscar en Corrientes" autocomplete="off"></form>' +
-      '<nav class="choices" aria-label="Secciones">' +
-      '<a class="choice choice-prod" href="#/productos">' + I.bag + "<div><strong>Productos</strong><span>Nuevos y usados, de emprendedores y vecinos</span></div></a>" +
-      '<a class="choice choice-serv" href="#/servicios">' + I.wrench + "<div><strong>Servicios</strong><span>Oficios y trabajos cerca tuyo</span></div></a>" +
-      "</nav>" +
-      '<a class="btn-outline" href="#/publicar">Publicar gratis</a>' +
+      '<img src="assets/icono.svg" alt="Al Toque Corrientes" width="48" height="46"></div>' +
+      '<section class="hero" aria-label="Novedades"><div class="car" id="car">' +
+        slide("a", "Comprá y vendé en Corrientes, al toque.", "Publicar gratis", "#/publicar", I.bag) +
+        slide("b", "¿Necesitás un electricista, un plomero o un flete?", "Ver servicios", "#/servicios", I.wrench) +
+        slide("c", "Sumate entre los primeros y llevate la insignia de Fundador.", "Quiero ser Fundador", "#/publicar", '<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="62,6 22,56 46,56 38,94 80,40 55,40" fill="#FF5A1F"/></svg>') +
+      '</div><div class="dots" id="dots"><i class="on"></i><i></i><i></i></div></section>' +
+      '<nav class="choices-row" aria-label="Secciones">' +
+      '<a class="choice-s choice-prod" href="#/productos">' + I.bag + "<strong>Productos</strong></a>" +
+      '<a class="choice-s choice-serv" href="#/servicios">' + I.wrench + "<strong>Servicios</strong></a></nav>" +
+      '<section id="recientes" aria-label="Publicado hace poco"></section>' +
       accountLinks() +
       "</main>";
+  }
+  function slide(k, texto, boton, href, icono) {
+    return '<div class="slide s-' + k + '"><div class="slide-art">' + icono + '</div><div class="slide-txt"><h2>' + texto + '</h2>' +
+      '<a class="slide-btn" href="' + href + '">' + boton + "</a></div></div>";
+  }
+  function pintarRecientes() {
+    var box = $("recientes");
+    if (!box) return;
+    var l = allProductos().slice(0, 4);
+    if (!l.length) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="sec-head"><h2>Publicado hace poco</h2><a href="#/productos">Ver todo</a></div><div class="grid">' + l.map(cardProducto).join("") + "</div>";
   }
 
   // ---------- listas ----------
@@ -162,11 +175,12 @@
       $("results").innerHTML = msg + (!loading && !loadError && !todos.length ? '<a class="btn-outline" style="grid-column:1/-1" href="#/publicar">Publicar gratis</a>' : "");
       return;
     }
-    $("results").innerHTML = list.length ? list.map(function (p) {
+    $("results").innerHTML = list.length ? list.map(cardProducto).join("") : "";
+  }
+  function cardProducto(p) {
       return '<article class="card" role="link" tabindex="0" data-ver="' + esc(p.id) + '" aria-label="' + esc(p.titulo) + '"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + "</div>" +
         '<div class="price">' + ars(p.precio) + '</div><div class="title">' + esc(p.titulo) + "</div>" +
         '<div class="meta">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + "</span></div></article>";
-    }).join("") : "";
   }
 
   function viewServicios() {
@@ -809,6 +823,27 @@
   }
 
   function bindHome() {
+    var my = routeId;
+    var car = $("car"), dots = document.querySelectorAll("#dots i"), n = dots.length, cur = 0, timer = null;
+    car.addEventListener("scroll", function () {
+      cur = Math.round(car.scrollLeft / car.clientWidth);
+      for (var k = 0; k < n; k++) dots[k].classList.toggle("on", k === cur);
+    });
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      timer = setInterval(function () {
+        if (!document.body.contains(car)) { clearInterval(timer); return; }
+        car.scrollTo({ left: ((cur + 1) % n) * car.clientWidth, behavior: "smooth" });
+      }, 5000);
+      car.addEventListener("pointerdown", function () { clearInterval(timer); });
+    }
+    function inicioClick(e) {
+      var c = e.target.closest("[data-ver]");
+      if (c) location.hash = "#/ver/" + encodeURIComponent(c.getAttribute("data-ver"));
+    }
+    $("recientes").addEventListener("click", inicioClick);
+    $("recientes").addEventListener("keydown", function (e) { if (e.key === "Enter") inicioClick(e); });
+    DB.activas().then(function (l) { if (my !== routeId) return; listaCache = l; pintarRecientes(); }).catch(function () {});
+    pintarRecientes();
     $("home-search").addEventListener("submit", function (e) {
       e.preventDefault();
       var text = $("home-q").value.trim();
