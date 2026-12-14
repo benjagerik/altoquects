@@ -1,5 +1,5 @@
 // Al Toque Corrientes — prototipo navegable (sin servidor, sin librerías).
-// Las publicaciones nuevas se guardan solo en este navegador (localStorage).
+// Las publicaciones se guardan en Firestore (db.js). En modo prueba, solo en este navegador.
 (function () {
   "use strict";
 
@@ -7,7 +7,6 @@
   var app = document.getElementById("app");
   var toastEl = document.getElementById("toast");
   var toastTimer;
-  var KEY = "altoque.publicaciones.v1";
   var MAX_FOTOS = 4;
 
   // ---------- utilidades ----------
@@ -26,17 +25,35 @@
   }
   function $(id) { return document.getElementById(id); }
 
-  // ---------- publicaciones guardadas ----------
-  var pubs = [];
-  try { pubs = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { pubs = []; }
-  function savePubs() {
-    try { localStorage.setItem(KEY, JSON.stringify(pubs)); return true; }
-    catch (e) { return false; }
+  // ---------- publicaciones ----------
+  var listaCache = [];       // publicaciones activas ya cargadas
+  var loading = false, loadError = "";
+  var lastCreated = null;    // la última que publicó esta persona
+  var routeId = 0;           // para ignorar respuestas de pantallas que ya se dejaron
+
+  function allProductos() {
+    return listaCache.filter(function (p) { return p.tipo === "producto"; }).concat(DB.real() ? [] : D.productos);
   }
-  function findPub(id) { return pubs.filter(function (p) { return p.id === id; })[0]; }
-  function activas(tipo) { return pubs.filter(function (p) { return p.tipo === tipo && p.estadoPub === "activa"; }); }
-  function allProductos() { return activas("producto").concat(D.productos); }
-  function allServicios() { return activas("servicio").concat(D.servicios); }
+  function allServicios() {
+    return listaCache.filter(function (p) { return p.tipo === "servicio"; }).concat(DB.real() ? [] : D.servicios);
+  }
+  function cargarLista(render) {
+    var my = routeId;
+    loading = true; loadError = "";
+    render();
+    DB.activas().then(function (l) {
+      if (my !== routeId) return;
+      listaCache = l; loading = false; render();
+    }).catch(function (e) {
+      if (my !== routeId) return;
+      loading = false; loadError = Auth.errorMessage(e) || "No pudimos cargar las publicaciones."; render();
+    });
+  }
+  function estadoLista(total, vacioTxt) {
+    if (loading) return '<p class="empty">Cargando…</p>';
+    if (loadError) return '<p class="empty">' + esc(loadError) + "</p>";
+    return total ? "" : '<p class="empty">' + vacioTxt + "</p>";
+  }
 
   // ---------- íconos ----------
   var I = {
@@ -102,14 +119,6 @@
     var u = Auth.current();
     location.hash = u && u.perfil ? pendingRoute : "#/perfil-nuevo";
   }
-  function misPubs() {
-    var u = Auth.current(), changed = false;
-    var l = pubs.filter(function (p) { return !p.uid || p.uid === u.id; });
-    l.forEach(function (p) { if (!p.uid) { p.uid = u.id; changed = true; } });
-    if (changed) savePubs();
-    return l;
-  }
-
   // ---------- inicio ----------
   function viewHome() {
     return '<main class="screen home">' +
@@ -133,16 +142,22 @@
       '<div class="search">' + I.search + '<input id="q" type="search" aria-label="Buscar productos" placeholder="Buscar productos" value="' + esc(state.q) + '" autocomplete="off"></div>' +
       '<div class="filters">' + select("f-cat", "Categoría", D.categorias, state.cat) + select("f-zona", "Zona", D.zonas, state.zona) + "</div>" +
       '<div class="grid" id="results"></div>' +
-      '<p class="note">Los productos de ejemplo son de prueba. Lo que publiques vos aparece primero.</p></main>';
+      (DB.real() ? "" : '<p class="note">Los productos de ejemplo son de prueba. Lo que publiques vos aparece primero.</p>') + "</main>";
   }
   function renderProductos() {
-    var list = allProductos().filter(matchProducto);
+    if (!$("results")) return;
+    var todos = allProductos(), list = todos.filter(matchProducto);
+    var msg = estadoLista(list.length, todos.length ? "No encontramos productos con esa búsqueda." : "Todavía no hay productos publicados. ¡Publicá el primero!");
+    if (msg || !list.length) {
+      $("results").innerHTML = msg + (!loading && !loadError && !todos.length ? '<a class="btn-outline" style="grid-column:1/-1" href="#/publicar">Publicar gratis</a>' : "");
+      return;
+    }
     $("results").innerHTML = list.length ? list.map(function (p) {
       return '<article class="card"><div class="photo">' + photoInner(p, 40) + (p.fundador ? BADGE : "") + "</div>" +
         '<div class="price">' + ars(p.precio) + '</div><div class="title">' + esc(p.titulo) + "</div>" +
         '<div class="meta">' + I.pin + "<span>" + esc(p.zona) + " · " + esc(p.estado) + "</span></div>" +
         '<button class="btn" type="button" data-consultar="' + esc(p.id) + '">Consultar</button></article>';
-    }).join("") : '<p class="empty">No encontramos productos con esa búsqueda.</p>';
+    }).join("") : "";
   }
 
   function viewServicios() {
@@ -150,17 +165,23 @@
       '<div class="search">' + I.search + '<input id="q" type="search" aria-label="Buscar servicios" placeholder="Buscar servicios" value="' + esc(state.q) + '" autocomplete="off"></div>' +
       '<div class="filters">' + select("f-rubro", "Rubro", D.rubros, state.rubro) + select("f-zona", "Zona", D.zonas, state.zona) + "</div>" +
       '<div class="stack" id="results"></div>' +
-      '<p class="note">Los prestadores de ejemplo son de prueba. Lo que publiques vos aparece primero.</p></main>';
+      (DB.real() ? "" : '<p class="note">Los prestadores de ejemplo son de prueba. Lo que publiques vos aparece primero.</p>') + "</main>";
   }
   function renderServicios() {
-    var list = allServicios().filter(matchServicio);
+    if (!$("results")) return;
+    var todos = allServicios(), list = todos.filter(matchServicio);
+    var msg = estadoLista(list.length, todos.length ? "No encontramos servicios con esa búsqueda." : "Todavía no hay servicios publicados. ¡Publicá el primero!");
+    if (msg || !list.length) {
+      $("results").innerHTML = msg + (!loading && !loadError && !todos.length ? '<a class="btn-outline" href="#/publicar">Publicar gratis</a>' : "");
+      return;
+    }
     $("results").innerHTML = list.length ? list.map(function (s) {
       return '<article class="svc"><div class="svc-head"><div class="svc-photo">' + photoInner(s, 30) + "</div>" +
         '<div class="svc-info"><h2>' + esc(s.rubro) + "</h2><p>" + esc(s.nombre) + "</p>" +
         '<div class="meta">' + I.pin + "<span>" + esc(s.zonas.join(", ")) + "</span></div>" + (s.fundador ? BADGE : "") + "</div></div>" +
         '<div class="svc-foot"><span class="avail' + (s.hoy ? "" : " later") + '"><i></i>' + esc(s.disponible) + '</span><span class="rate">' + esc(s.tarifa) + "</span></div>" +
         '<button class="btn-navy" type="button" data-presupuesto="' + esc(s.id) + '">Pedir presupuesto</button></article>';
-    }).join("") : '<p class="empty">No encontramos servicios con esa búsqueda.</p>';
+    }).join("") : "";
   }
 
   // ---------- publicar: paso 1, elegir ----------
@@ -265,11 +286,11 @@
         var im = new Image();
         im.onerror = function () { resolve(null); };
         im.onload = function () {
-          var max = 900, s = Math.min(1, max / Math.max(im.width, im.height));
+          var max = 600, s = Math.min(1, max / Math.max(im.width, im.height));
           var c = document.createElement("canvas");
           c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
           c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-          resolve(c.toDataURL("image/jpeg", 0.72));
+          resolve(c.toDataURL("image/jpeg", 0.6));
         };
         im.src = fr.result;
       };
@@ -356,33 +377,39 @@
         return;
       }
 
-      pubs.unshift(pub);
-      if (!savePubs()) toast("No se pudo guardar en este navegador. La publicación queda hasta que cierres la página.");
-      draft = { fotos: [] };
-      location.hash = "#/publicado/" + pub.id;
+      var btn = document.querySelector("#form .btn-pub");
+      btn.disabled = true; btn.textContent = "Publicando…";
+      DB.crear(pub).then(function (saved) {
+        lastCreated = saved;
+        draft = { fotos: [] };
+        location.hash = "#/publicado/" + saved.id;
+      }).catch(function (err) {
+        toast(Auth.errorMessage(err) || "No pudimos publicar. Intentá de nuevo.");
+        btn.disabled = false; btn.textContent = "Publicar";
+      });
     });
   }
 
   // ---------- publicado ----------
   function viewPublicado(id) {
-    var p = findPub(id);
-    if (!p) return viewPublicar();
-    var donde = p.tipo === "producto" ? "#/productos" : "#/servicios";
-    var nombre = p.tipo === "producto" ? "Productos" : "Servicios";
+    var p = lastCreated && lastCreated.id === id ? lastCreated : null;
+    var esProd = !p || p.tipo === "producto";
+    var donde = esProd ? "#/productos" : "#/servicios";
+    var nombre = esProd ? "Productos" : "Servicios";
     return '<main class="screen done">' +
       '<div class="tick">' + I.tick + "</div>" +
       "<h1>¡Listo! Tu publicación ya está en Al Toque</h1>" +
-      '<p class="lead">' + esc(p.tipo === "producto" ? p.titulo : p.rubro) + "</p>" +
+      (p ? '<p class="lead">' + esc(p.tipo === "producto" ? p.titulo : p.rubro) + "</p>" : "") +
       '<a class="btn-pub" style="display:flex;align-items:center;justify-content:center" href="' + donde + '">Verla en ' + nombre + "</a>" +
       '<a class="btn-outline" href="#/publicar">Publicar otra</a>' +
       '<a class="link-small" href="#/mis-publicaciones">Mis publicaciones</a>' +
-      '<p class="note">Prueba: por ahora se guarda solo en este navegador.</p></main>';
+      (DB.real() ? "" : '<p class="note">Prueba: por ahora se guarda solo en este navegador.</p>') + "</main>";
   }
 
   // ---------- mis publicaciones ----------
-  function viewMias() {
+  var miasLista = [];
+  function viewMias(lista) {
     var h = '<main class="screen list">' + top("Mis publicaciones", "#/");
-    var lista = misPubs();
     if (!lista.length) {
       h += '<p class="empty">Todavía no publicaste nada.</p><a class="btn-pub" style="display:flex;align-items:center;justify-content:center" href="#/publicar">Publicar gratis</a>';
     } else {
@@ -405,25 +432,43 @@
     }
     return h + "</main>";
   }
+  function cargarMias() {
+    var my = routeId, u = Auth.current();
+    app.innerHTML = '<main class="screen list">' + top("Mis publicaciones", "#/") + '<p class="empty">Cargando…</p></main>';
+    DB.mias(u.id).then(function (lista) {
+      if (my !== routeId) return;
+      miasLista = lista;
+      app.innerHTML = viewMias(lista); bindMias();
+    }).catch(function (e) {
+      if (my !== routeId) return;
+      app.innerHTML = '<main class="screen list">' + top("Mis publicaciones", "#/") +
+        '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargar tus publicaciones.") + "</p></main>";
+    });
+  }
   function bindMias() {
     var armed = null;
     app.querySelector("main").addEventListener("click", function (e) {
       var b = e.target.closest("button[data-act]");
       if (!b) return;
-      var id = b.getAttribute("data-id"), act = b.getAttribute("data-act"), p = findPub(id);
+      var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+      var p = miasLista.filter(function (x) { return x.id === id; })[0];
       if (!p) return;
+      var op;
       if (act === "borrar") {
         if (armed !== id) {
           armed = id; b.textContent = "Tocá otra vez para borrar"; b.classList.add("armed");
           return;
         }
-        pubs = pubs.filter(function (x) { return x.id !== id; });
+        op = DB.borrar(id);
       } else {
         armed = null;
-        p.estadoPub = act === "pausar" ? "pausada" : act === "cerrar" ? "vendida" : "activa";
+        op = DB.cambiarEstado(id, act === "pausar" ? "pausada" : act === "cerrar" ? "vendida" : "activa");
       }
-      savePubs();
-      route();
+      b.disabled = true;
+      op.then(cargarMias).catch(function (err) {
+        toast(Auth.errorMessage(err) || "No pudimos hacer el cambio. Intentá de nuevo.");
+        b.disabled = false;
+      });
     });
   }
 
@@ -529,8 +574,15 @@
       if (nombre.length < 2) { showErr("p-nombre", "Escribí tu nombre."); bad = true; } else clearErr("p-nombre");
       if (!zona) { showErr("p-zona", "Elegí tu barrio o zona."); bad = true; } else clearErr("p-zona");
       if (bad) { (nombre.length < 2 ? $("p-nombre") : $("p-zona")).focus(); return; }
-      Auth.saveProfile({ nombre: nombre, zona: zona, tipo: r ? r.value : "vecino" });
-      if (esNuevo) location.hash = pendingRoute; else toast("Perfil guardado.");
+      var btn = document.querySelector("#perfil-form .btn-pub");
+      btn.disabled = true;
+      Auth.saveProfile({ nombre: nombre, zona: zona, tipo: r ? r.value : "vecino" }).then(function () {
+        btn.disabled = false;
+        if (esNuevo) location.hash = pendingRoute; else toast("Perfil guardado.");
+      }).catch(function (err) {
+        btn.disabled = false;
+        toast(Auth.errorMessage(err) || "No pudimos guardar el perfil. Intentá de nuevo.");
+      });
     });
     var salir = $("salir");
     if (salir) salir.addEventListener("click", function () {
@@ -563,19 +615,23 @@
       var text = $("home-q").value.trim();
       if (!text) { $("home-q").focus(); return; }
       state.q = text;
-      var hayProd = allProductos().some(matchProducto);
-      var hayServ = allServicios().some(matchServicio);
-      location.hash = (!hayProd && hayServ) ? "#/servicios" : "#/productos";
+      function ir() {
+        var hayProd = allProductos().some(matchProducto);
+        var hayServ = allServicios().some(matchServicio);
+        location.hash = (!hayProd && hayServ) ? "#/servicios" : "#/productos";
+      }
+      DB.activas().then(function (l) { listaCache = l; ir(); }).catch(ir);
     });
   }
 
   function route() {
     var parts = (location.hash || "#/").replace(/^#\/?/, "").split("?")[0].split("/");
     var r = parts[0], sub = parts[1];
+    routeId++;
     if (r === "productos") {
-      app.innerHTML = viewProductos(); renderProductos(); bindList(renderProductos);
+      app.innerHTML = viewProductos(); bindList(renderProductos); cargarLista(renderProductos);
     } else if (r === "servicios") {
-      app.innerHTML = viewServicios(); renderServicios(); bindList(renderServicios);
+      app.innerHTML = viewServicios(); bindList(renderServicios); cargarLista(renderServicios);
     } else if (r === "ingresar") {
       app.innerHTML = viewIngresar(); bindIngresar();
     } else if (r === "revisa-tu-email") {
@@ -599,7 +655,7 @@
       app.innerHTML = viewPublicado(sub);
     } else if (r === "mis-publicaciones") {
       if (!gate("#/mis-publicaciones")) return;
-      app.innerHTML = viewMias(); bindMias();
+      cargarMias();
     } else {
       pendingRoute = "#/";
       state = { q: "", cat: "", zona: "", rubro: "" };

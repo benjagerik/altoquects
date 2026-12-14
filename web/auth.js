@@ -41,6 +41,11 @@ window.Auth = (function () {
       "auth/invalid-action-code": "El enlace ya se usó o venció. Pedí uno nuevo.",
       "auth/expired-action-code": "El enlace venció. Pedí uno nuevo.",
       "auth/user-disabled": "Esta cuenta está deshabilitada.",
+      "permission-denied": "La base de datos no permitió esta acción. Revisá que las reglas de Firestore estén publicadas.",
+      "unavailable": "No hay conexión con la base de datos. Revisá tu internet e intentá de nuevo.",
+      "resource-exhausted": "Se alcanzó el límite diario gratuito de Firebase. Probá de nuevo mañana.",
+      "failed-precondition": "Falta configurar algo en la base de datos de Firebase.",
+      "not-found": "No encontramos ese dato.",
       "auth/unauthorized-continue-uri": "Esta dirección no está autorizada en Firebase. Agregala en Authentication > Configuración > Dominios autorizados.",
       "auth/invalid-continue-uri": "La dirección de la página no es válida para el enlace. Abrila desde http(s), no desde un archivo.",
       "auth/configuration-not-found": "Falta iniciar Authentication en Firebase: entrá a Authentication y tocá Comenzar.",
@@ -55,12 +60,12 @@ window.Auth = (function () {
 
   function loadFirebase() {
     var base = "https://www.gstatic.com/firebasejs/" + FB_VER + "/";
-    var carga = Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js")]).then(function (m) {
+    var carga = Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js")]).then(function (m) {
       var A = m[1];
       var app = m[0].initializeApp(window.FIREBASE_CONFIG);
       var auth = A.getAuth(app);
       auth.languageCode = "es";
-      fb = { A: A, auth: auth };
+      fb = { A: A, auth: auth, F: m[2], db: m[2].getFirestore(app) };
       // Esperar a que Firebase informe si hay sesión guardada.
       return new Promise(function (resolve) {
         var off = A.onAuthStateChanged(auth, function () { off(); resolve(); });
@@ -71,7 +76,7 @@ window.Auth = (function () {
       var email = read(EK, null);
       if (!email) { linkNeedsEmail = true; return; }
       return api.finishEmailLink(email).catch(function (e) { api.linkError = e; });
-    });
+    }).then(function () { return api.refreshProfile(); });
     var limite = new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, 10000); });
     return Promise.race([carga, limite]).catch(function () {
       // Si Firebase no carga, seguimos en modo prueba para no dejar la app trabada.
@@ -101,7 +106,7 @@ window.Auth = (function () {
   api.signInGoogle = function () {
     if (api.mode === "firebase" && fb) {
       var A = fb.A;
-      return A.signInWithPopup(fb.auth, new A.GoogleAuthProvider()).then(function () {});
+      return A.signInWithPopup(fb.auth, new A.GoogleAuthProvider()).then(function () { return api.refreshProfile(); });
     }
     simSesion = { id: "g-prueba", email: "tu-cuenta@gmail.com", via: "google" };
     write(UK, simSesion);
@@ -134,16 +139,34 @@ window.Auth = (function () {
   api.finishEmailLink = function (email) {
     return fb.A.signInWithEmailLink(fb.auth, email, location.href).then(function () {
       drop(EK); linkNeedsEmail = false; cleanUrl();
+      return api.refreshProfile();
     }).catch(function (e) { cleanUrl(); throw e; });
   };
 
   // perfil: { nombre, zona, tipo }
   api.saveProfile = function (p) {
     var u = api.current();
-    if (!u) return;
-    perfiles[u.id] = p;
-    write(PK, perfiles);
+    if (!u) return Promise.resolve();
+    function guardarLocal() { perfiles[u.id] = p; write(PK, perfiles); }
+    if (api.mode === "firebase" && fb) {
+      var F = fb.F;
+      return F.setDoc(F.doc(fb.db, "usuarios", u.id), p).then(guardarLocal);
+    }
+    guardarLocal();
+    return Promise.resolve();
   };
+
+  // Trae el perfil guardado en la base de datos (si no se puede, queda el que hay en este dispositivo).
+  api.refreshProfile = function () {
+    if (api.mode !== "firebase" || !fb || !fb.auth.currentUser) return Promise.resolve();
+    var uid = fb.auth.currentUser.uid, F = fb.F;
+    return F.getDoc(F.doc(fb.db, "usuarios", uid)).then(function (snap) {
+      if (snap.exists()) { perfiles[uid] = snap.data(); write(PK, perfiles); }
+    }).catch(function (e) { api.dbError = e; });
+  };
+
+  // Acceso a la base de datos para db.js (null si no hay Firebase).
+  api.firestore = function () { return fb && fb.db ? { F: fb.F, db: fb.db } : null; };
 
   api.signOut = function () {
     if (api.mode === "firebase" && fb) return fb.A.signOut(fb.auth);
