@@ -49,8 +49,18 @@
       loading = false; loadError = Auth.errorMessage(e) || "No pudimos cargar las publicaciones."; render();
     });
   }
+  // Animación de carga: el ícono de la marca late mientras se espera.
+  function loader(txt) {
+    return '<div class="loader" role="status" aria-live="polite"><img src="assets/icono.svg" alt="" width="72" height="69">' +
+      '<div class="loader-bar"><i></i></div><span>' + (txt || "Cargando…") + "</span></div>";
+  }
+  function esqueletos(n) {
+    var h = "";
+    for (var i = 0; i < n; i++) h += '<div class="card sk" aria-hidden="true"><div class="photo"></div><div class="sk-l w60"></div><div class="sk-l w90"></div></div>';
+    return h;
+  }
   function estadoLista(total, vacioTxt) {
-    if (loading) return '<p class="empty">Cargando…</p>';
+    if (loading) return '<div class="loading-list" role="status" aria-label="Cargando">' + (document.querySelector(".grid") ? esqueletos(6) : loader("Buscando publicaciones…")) + "</div>";
     if (loadError) return '<p class="empty">' + esc(loadError) + "</p>";
     return total ? "" : '<p class="empty">' + vacioTxt + "</p>";
   }
@@ -448,7 +458,7 @@
     }
     var p = buscarLocal(id);
     if (p) return pintar(p);
-    app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + '<p class="empty">Cargando…</p></main>';
+    app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + loader() + '</main>';
     DB.obtener(id).then(pintar).catch(function (e) {
       if (my !== routeId) return;
       app.innerHTML = '<main class="screen list">' + top("Publicación", "#/") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargarla.") + "</p></main>";
@@ -473,7 +483,7 @@
 
   function cargarMensajes() {
     var my = routeId, u = Auth.current();
-    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/") + '<p class="empty">Cargando…</p></main>';
+    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/") + loader() + '</main>';
     Chat.misChats(u.id).then(function (lista) {
       if (my !== routeId) return;
       var h = '<main class="screen list">' + top("Mensajes", "#/");
@@ -505,7 +515,7 @@
     function error(msg) {
       app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + '<p class="empty">' + esc(msg) + "</p></main>";
     }
-    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + '<p class="empty">Cargando…</p></main>';
+    app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + loader() + '</main>';
     Chat.obtener(id).then(function (chat) {
       if (my !== routeId) return;
       if (chat) return chat;
@@ -620,7 +630,7 @@
   }
   function cargarMias() {
     var my = routeId, u = Auth.current();
-    app.innerHTML = '<main class="screen list">' + top("Mis publicaciones", "#/") + '<p class="empty">Cargando…</p></main>';
+    app.innerHTML = '<main class="screen list">' + top("Mis publicaciones", "#/") + loader() + '</main>';
     DB.mias(u.id).then(function (lista) {
       if (my !== routeId) return;
       miasLista = lista;
