@@ -32,16 +32,17 @@
   var routeId = 0;           // para ignorar respuestas de pantallas que ya se dejaron
 
   function allProductos() {
-    return listaCache.filter(function (p) { return p.tipo === "producto"; }).concat(DB.real() ? [] : D.productos);
+    return listaCache.filter(function (p) { return p.tipo === "producto" && !Mod.hay(p.uid); }).concat(DB.real() ? [] : D.productos);
   }
   function allServicios() {
-    return listaCache.filter(function (p) { return p.tipo === "servicio"; }).concat(DB.real() ? [] : D.servicios);
+    return listaCache.filter(function (p) { return p.tipo === "servicio" && !Mod.hay(p.uid); }).concat(DB.real() ? [] : D.servicios);
   }
   function cargarLista(render) {
     var my = routeId;
     loading = true; loadError = "";
     render();
-    DB.activas().then(function (l) {
+    Promise.all([DB.activas(), Mod.cargar().catch(function () {})]).then(function (r) {
+      var l = r[0];
       if (my !== routeId) return;
       listaCache = l; loading = false; render();
     }).catch(function (e) {
@@ -444,6 +445,7 @@
       (p.descripcion ? '<p class="d-desc">' + esc(p.descripcion) + "</p>" : "") +
       '<div class="seller"><div class="avatar">' + esc(vend.charAt(0).toUpperCase()) + "</div>" +
       '<div><strong>' + esc(esProd ? vend : p.nombre || vend) + "</strong>" + (p.fundador ? BADGE : "") + "</div></div>" +
+      (suya ? "" : '<a class="share" href="#/reportar/' + encodeURIComponent(p.id) + '">Reportar esta publicación</a>') +
       '<a class="share" href="https://wa.me/?text=' + encodeURIComponent((esProd ? p.titulo : p.rubro + " en Corrientes") + " en Al Toque Corrientes: " + location.origin + location.pathname + "#/ver/" + encodeURIComponent(p.id)) + '" target="_blank" rel="noopener">Compartir por WhatsApp</a>' +
       '<div class="bar">' + accion + "</div></main>";
   }
@@ -530,7 +532,7 @@
       app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + '<p class="empty">' + esc(msg) + "</p></main>";
     }
     app.innerHTML = '<main class="screen list">' + top("Mensajes", "#/mensajes") + loader() + '</main>';
-    Chat.obtener(id).then(function (chat) {
+    Mod.cargar().catch(function () {}).then(function () { return Chat.obtener(id); }).then(function (chat) {
       if (my !== routeId) return;
       if (chat) return chat;
       // Todavía no existe: solo puede abrirlo quien consulta, a partir de la publicación.
@@ -555,10 +557,32 @@
       var o = otroDe(chat, u.id), esProd = chat.pubTipo === "producto";
       app.innerHTML = '<main class="screen chat">' + top(esc(o.nombre || "Vecino/a"), chat.nuevo ? "#/ver/" + encodeURIComponent(chat.pubId) : "#/mensajes") +
         '<a class="pubstrip" href="#/ver/' + encodeURIComponent(chat.pubId) + '"><strong>' + esc(chat.pubTitulo || "") + "</strong><span>" + esc(chat.pubDetalle || "") + "</span></a>" +
+        '<div class="chat-tools"><a href="#/reportar/' + encodeURIComponent(chat.pubId) + "/" + encodeURIComponent(o.uid) + '">Reportar</a>' +
+        '<button type="button" id="bloquear">' + (Mod.hay(o.uid) ? "Desbloquear" : "Bloquear") + "</button></div>" +
         '<div class="msgs" id="msgs" aria-live="polite"></div>' +
         '<form class="composer" id="composer"><input id="texto" type="text" maxlength="1000" autocomplete="off" aria-label="Mensaje" placeholder="Escribí un mensaje">' +
         '<button class="send" type="submit">Enviar</button></form></main>';
-      var texto = $("texto"), box = $("msgs"), enviando = false, vistos = -1;
+      var texto = $("texto"), box = $("msgs"), enviando = false, vistos = -1, armado = false;
+      function estadoBloqueo() {
+        var b = Mod.hay(o.uid);
+        $("bloquear").textContent = b ? "Desbloquear" : "Bloquear";
+        $("bloquear").classList.remove("armed");
+        armado = false;
+        texto.disabled = b; document.querySelector("#composer .send").disabled = b;
+        texto.placeholder = b ? "Bloqueaste a esta persona" : "Escribí un mensaje";
+      }
+      estadoBloqueo();
+      $("bloquear").addEventListener("click", function () {
+        var btn = this;
+        if (Mod.hay(o.uid)) {
+          Mod.desbloquear(o.uid).then(function () { estadoBloqueo(); toast("Persona desbloqueada."); })
+            .catch(function (err) { toast(Auth.errorMessage(err) || "No pudimos desbloquear."); });
+          return;
+        }
+        if (!armado) { armado = true; btn.textContent = "Tocá otra vez para bloquear"; btn.classList.add("armed"); return; }
+        Mod.bloquear(o.uid, o.nombre).then(function () { estadoBloqueo(); toast("Bloqueaste a " + (o.nombre || "esta persona") + "."); })
+          .catch(function (err) { estadoBloqueo(); toast(Auth.errorMessage(err) || "No pudimos bloquear."); });
+      });
       if (chat.nuevo) {
         texto.value = esProd ? "¿Sigue disponible?" : "Hola, ¿podés pasarme un presupuesto?";
         box.innerHTML = '<p class="chat-hint">Mandá el mensaje para empezar la conversación con ' + esc(o.nombre || "el vendedor") + ".</p>";
@@ -588,16 +612,92 @@
         var t = texto.value.trim();
         if (!t || enviando) return;
         enviando = true;
+        if (Mod.hay(o.uid)) return;
         Chat.enviar(chat, t, u.id).then(function () {
           texto.value = ""; enviando = false;
           if (chat.nuevo) { chat.nuevo = false; escuchar(); }
           texto.focus();
         }).catch(function (err) {
           enviando = false;
-          toast(Auth.errorMessage(err) || "No se pudo enviar. Intentá de nuevo.");
+          toast(err && err.code === "permission-denied" ? "No se pudo enviar. Puede que esta persona no reciba mensajes tuyos." : (Auth.errorMessage(err) || "No se pudo enviar. Intentá de nuevo."));
         });
       });
     }
+  }
+
+  // ---------- reportar y bloquear ----------
+  var MOTIVOS_PUB = ["Parece una estafa", "Producto o servicio prohibido", "Contenido ofensivo o inapropiado", "Información falsa o engañosa", "Es spam", "Otro motivo"];
+  var MOTIVOS_USER = ["Me insulta o me acosa", "Parece una estafa", "Es spam", "Se hace pasar por otra persona", "Otro motivo"];
+
+  function viewReportar(pubId, otroUid) {
+    var my = routeId, u = Auth.current();
+    var aPersona = !!otroUid;
+    var volver = aPersona ? "#/mensajes" : "#/ver/" + encodeURIComponent(pubId);
+    app.innerHTML = '<main class="screen list">' + top("Reportar", volver) + loader() + "</main>";
+    DB.obtener(pubId).then(function (p) {
+      if (my !== routeId) return;
+      var reportado = otroUid || (p && p.uid) || "";
+      if (!reportado || reportado === u.id) {
+        app.innerHTML = '<main class="screen list">' + top("Reportar", volver) + '<p class="empty">No se puede reportar esto.</p></main>';
+        return;
+      }
+      var motivos = (aPersona ? MOTIVOS_USER : MOTIVOS_PUB).map(function (m) { return [m, m]; });
+      app.innerHTML = '<main class="screen list">' + top("Reportar", volver) +
+        '<p class="lead">' + (aPersona ? "Contanos qué pasó con esta persona." : "¿Qué problema tiene esta publicación?") + " Lo revisamos y no le avisamos a quien reportás.</p>" +
+        '<form class="form" id="rep-form" novalidate>' +
+        fieldGroup("motivo", "Motivo", chipsRadio("motivo", motivos, "")) +
+        field("detalle", "Más detalles (opcional)", '<textarea class="input" id="detalle" maxlength="400" placeholder="Contanos qué pasó"></textarea>') +
+        '<button class="btn-pub" type="submit">Enviar reporte</button></form></main>';
+      $("rep-form").addEventListener("change", function () { clearErr("motivo"); });
+      $("rep-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var r = document.querySelector('input[name="motivo"]:checked');
+        if (!r) { showErr("motivo", "Elegí un motivo."); return; }
+        var btn = document.querySelector("#rep-form .btn-pub");
+        btn.disabled = true; btn.textContent = "Enviando…";
+        Mod.reportar({ tipo: aPersona ? "usuario" : "publicacion", pubId: pubId, reportadoUid: reportado, motivo: r.value, detalle: $("detalle").value.trim() }).then(function () {
+          if (my !== routeId) return;
+          app.innerHTML = '<main class="screen done"><div class="tick">' + I.tick + "</div><h1>Gracias por avisar</h1>" +
+            '<p class="lead">Vamos a revisar el reporte.</p>' +
+            (Mod.hay(reportado) ? "" : '<button class="btn-outline" id="bloq-ahora" type="button">Bloquear a esta persona</button>') +
+            '<a class="btn-pub" style="display:flex;align-items:center;justify-content:center" href="#/">Volver al inicio</a></main>';
+          var bb = $("bloq-ahora");
+          if (bb) bb.addEventListener("click", function () {
+            bb.disabled = true;
+            Mod.bloquear(reportado, (p && (p.vendedor || p.nombre)) || "").then(function () { bb.textContent = "Persona bloqueada"; })
+              .catch(function (err) { bb.disabled = false; toast(Auth.errorMessage(err) || "No pudimos bloquearla."); });
+          });
+        }).catch(function (err) {
+          btn.disabled = false; btn.textContent = "Enviar reporte";
+          toast(Auth.errorMessage(err) || "No pudimos enviar el reporte. Intentá de nuevo.");
+        });
+      });
+    }).catch(function (e) {
+      if (my === routeId) app.innerHTML = '<main class="screen list">' + top("Reportar", volver) + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargar.") + "</p></main>";
+    });
+  }
+
+  function viewBloqueados() {
+    var my = routeId;
+    app.innerHTML = '<main class="screen list">' + top("Personas bloqueadas", "#/perfil") + loader() + "</main>";
+    Mod.cargar().then(function () {
+      if (my !== routeId) return;
+      var l = Mod.lista();
+      app.innerHTML = '<main class="screen list">' + top("Personas bloqueadas", "#/perfil") +
+        (l.length ? '<p class="lead">No ves sus publicaciones y no te pueden escribir.</p><div class="stack">' + l.map(function (b) {
+          return '<div class="conv"><div class="avatar">' + esc((b.nombre || "?").charAt(0).toUpperCase()) + '</div><div class="conv-info"><strong>' + esc(b.nombre || "Vecino/a") + '</strong></div>' +
+            '<button class="btn-small" type="button" data-desb="' + esc(b.uid) + '">Desbloquear</button></div>';
+        }).join("") + "</div>" : '<p class="empty">No bloqueaste a nadie.</p>') + "</main>";
+      app.querySelector("main").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-desb]");
+        if (!b) return;
+        b.disabled = true;
+        Mod.desbloquear(b.getAttribute("data-desb")).then(function () { listaCache = listaCache.slice(); viewBloqueados(); })
+          .catch(function (err) { b.disabled = false; toast(Auth.errorMessage(err) || "No pudimos desbloquear."); });
+      });
+    }).catch(function (e) {
+      if (my === routeId) app.innerHTML = '<main class="screen list">' + top("Personas bloqueadas", "#/perfil") + '<p class="empty">' + esc(Auth.errorMessage(e) || "No pudimos cargar.") + "</p></main>";
+    });
   }
 
   // ---------- publicado ----------
@@ -771,7 +871,7 @@
       field("p-zona", "Tu barrio o zona", select("p-zona", "Elegí tu zona", D.zonas, p.zona, "input")) +
       fieldGroup("tipo", "Soy", chipsRadio("tipo", TIPOS, p.tipo || "vecino")) +
       '<button class="btn-pub" type="submit">' + (esNuevo ? "Guardar y seguir" : "Guardar") + "</button></form>" +
-      (esNuevo ? "" : '<button class="btn-text" id="salir" type="button">Cerrar sesión</button>') +
+      (esNuevo ? "" : '<a class="link-small" href="#/bloqueados">Personas bloqueadas</a><button class="btn-text" id="salir" type="button">Cerrar sesión</button>') +
       "</main>";
   }
   function bindPerfil(esNuevo) {
@@ -842,7 +942,7 @@
     }
     $("recientes").addEventListener("click", inicioClick);
     $("recientes").addEventListener("keydown", function (e) { if (e.key === "Enter") inicioClick(e); });
-    DB.activas().then(function (l) { if (my !== routeId) return; listaCache = l; pintarRecientes(); }).catch(function () {});
+    Promise.all([DB.activas(), Mod.cargar().catch(function () {})]).then(function (r) { if (my !== routeId) return; listaCache = r[0]; pintarRecientes(); }).catch(function () {});
     pintarRecientes();
     $("home-search").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -869,6 +969,12 @@
       app.innerHTML = viewServicios(); bindList(renderServicios); cargarLista(renderServicios);
     } else if (r === "ver" && sub) {
       viewVer(decodeURIComponent(sub));
+    } else if (r === "reportar" && sub) {
+      if (!gate("#/reportar/" + sub + (parts[2] ? "/" + parts[2] : ""))) return;
+      viewReportar(decodeURIComponent(sub), parts[2] ? decodeURIComponent(parts[2]) : "");
+    } else if (r === "bloqueados") {
+      if (!gate("#/bloqueados")) return;
+      viewBloqueados();
     } else if (r === "mensajes") {
       if (!gate("#/mensajes")) return;
       cargarMensajes();

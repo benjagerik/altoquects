@@ -4,9 +4,32 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
+    // La otra persona de un chat (la que no está escribiendo).
+    function otraPersona(chatId) {
+      let c = get(/databases/$(database)/documents/chats/$(chatId)).data;
+      return request.auth.uid == c.compradorUid ? c.vendedorUid : c.compradorUid;
+    }
+
     // Perfiles: cada persona ve y edita solo el suyo.
     match /usuarios/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+
+      // Personas que esta persona bloqueó (solo ella las ve y las cambia).
+      match /bloqueados/{otro} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // Reportes: cualquiera con sesión puede enviar uno. Nadie los lee desde la app
+    // (se revisan desde la consola de Firebase).
+    match /reportes/{id} {
+      allow create: if signedIn()
+        && request.resource.data.reportanteUid == request.auth.uid
+        && request.resource.data.tipo in ['publicacion', 'usuario']
+        && request.resource.data.motivo is string
+        && request.resource.data.motivo.size() <= 60
+        && (!('detalle' in request.resource.data) || request.resource.data.detalle.size() <= 400);
+      allow read, update, delete: if false;
     }
 
     // Publicaciones: las ve cualquiera. Solo su dueño las crea, cambia o borra.
@@ -43,6 +66,7 @@ service cloud.firestore {
         && request.resource.data.vendedorUid in request.resource.data.participantes
         && request.resource.data.vendedorUid != request.auth.uid
         && chatId == request.resource.data.pubId + '_' + request.auth.uid
+        && !exists(/databases/$(database)/documents/usuarios/$(request.resource.data.vendedorUid)/bloqueados/$(request.auth.uid))
         && get(/databases/$(database)/documents/publicaciones/$(request.resource.data.pubId)).data.uid
            == request.resource.data.vendedorUid;
 
@@ -61,7 +85,8 @@ service cloud.firestore {
           && request.resource.data.texto is string
           && request.resource.data.texto.size() > 0
           && request.resource.data.texto.size() <= 1000
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantes;
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantes
+          && !exists(/databases/$(database)/documents/usuarios/$(otraPersona(chatId))/bloqueados/$(request.auth.uid));
         allow update, delete: if false;
       }
     }
